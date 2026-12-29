@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="ko"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>박지훈 | 데이터 엔지니어 / 백엔드 개발자</title>
+<meta name="description" content="박지훈의 데이터 엔지니어링과 백엔드 개발 경력. 카드 매출 파이프라인, 수집 API, 주문 중계.">
+<link rel="stylesheet" href="./style.css">
+</head><body id="top">
+<main><aside>
+<h1>박지훈</h1><div class="en" lang="en">Ralph Park</div>
+<p>데이터 엔지니어<br>백엔드 개발자</p>
+<div class="links"><a class="download" href="./resume.pdf" download="박지훈_이력서.pdf">요약 이력서 PDF 다운로드<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 2v13m-5-5 5 5 5-5M4 16v5h16v-5"/></svg></a></div>
+<nav aria-label="경력 바로가기"><a href="#kcd">한국신용데이터</a><a href="#nuvent">누벤트</a><a href="#conceptors">컨셉터스</a><a href="#education">학력</a></nav>
+</aside><article>
+<p class="intro">한국신용데이터에서 카드 결제와 취소 내역을 매장 장부에 반영하는 데이터 파이프라인을 개발합니다.</p><p>Python으로 외부 데이터를 수집하고 Spark로 거래 내역을 처리합니다. 누벤트에서는 배달앱 주문을 매장 POS로 전달하는 중계 엔진을 설계하고 운영했습니다.</p>
+<div class="tools"><b>주요 기술</b><span>Python, SQL, PySpark, Delta Lake, Airflow, FastAPI, PostgreSQL, Kafka</span></div>
+<div class="chapter"><h2>경력</h2><button hidden id="expand" type="button">모두 펼치기</button></div>
+<section class="company" id="kcd">
+<div class="heading"><h3>한국신용데이터</h3><span class="date">2024.08 – 현재</span></div>
+<p class="role">Data & Back-End Engineer</p>
+<nav class="jump" aria-label="한국신용데이터 프로젝트 분류"><a href="#pipelines">데이터 엔지니어링</a><a href="#collection">수집 시스템 설계</a><a href="#operations">배포와 운영 자동화</a><a href="#integrations">외부 서비스 연동 및 세무 처리</a></nav>
+<div class="group" id="pipelines"><h4>데이터 엔지니어링</h4>
+<details id="sales" open>
+<summary><strong>실시간 카드 매출 처리</strong><em>7~12분 → 5~6분</em></summary>
+<div class="body">
+<p>매장 POS를 재연동하면 누락된 과거 거래가 새 주문과 함께 들어왔습니다. 실시간 매출을 한 번 갱신할 때마다 과거 거래일의 파티션까지 열리면서 Delta Lake의 MERGE 시간이 길어졌습니다.</p>
+<h5>적재 경로 분리</h5>
+<p>수집 단계에서 구분한 요청 유형을 적재 단계까지 전달하고 과거 거래를 별도 테이블에 저장했습니다. 분리 후에도 두 작업이 같은 파티션을 수정하는 경우가 남았습니다. 과거 거래로 분류된 데이터에 최근 결제가 포함돼 있었습니다.</p>
+<h5>동시 실행 검증</h5>
+<p>적재 직전에 한국 시간 기준으로 거래일을 다시 확인하도록 수정했습니다. 실행 로그에서 실시간 처리와 과거 거래 복구가 겹친 구간을 찾아 두 작업이 모두 정상 종료한 것을 확인했습니다.</p><figure aria-label="과거 거래 분리 전후의 작업 시간"><div><b>분리 전</b><span>MERGE 55~182초</span><span>/</span><span>전체 7~12분</span></div><div><b>분리 후</b><span>MERGE 약 40초</span><span>/</span><span>전체 5~6분</span></div></figure>
+<h5>추가 최적화 검토</h5>
+<p>변경 후 전체 361초가 걸린 작업에서 MERGE는 약 40초를 차지했습니다. 이 구간에서 줄일 수 있는 시간과 추가 비용을 비교해 Photon 도입은 보류했습니다.</p>
+<small>Databricks, PySpark, Delta Lake</small></div></details>
+<details id="cancellations">
+<summary><strong>승인취소 조회와 매출 검증</strong><em>원거래 매칭 건수 유지</em></summary>
+<div class="body">
+<p>승인취소 내역을 장부에 반영하려면 취소된 결제가 어느 원거래에 해당하는지 찾아야 합니다. 이때 취소 요청과 관련 없는 거래까지 읽고 있었습니다.</p>
+<h5>원거래 조회 범위 축소</h5>
+<p>취소 요청에 들어 있는 키를 먼저 추려 원거래 조회 조건으로 사용했습니다. MERGE 단계에서는 대상 거래일을 지정해 필요한 파티션만 읽도록 했습니다. 변경 전후에 원거래와 연결된 건수를 대조해 같은 수의 거래가 매칭되는지 확인했습니다.</p>
+<h5>오래된 원거래의 취소 처리</h5>
+<p>매입 처리에서 오래된 결제 건을 일괄 제외하자 최근 장부에서 차감해야 할 금액도 빠졌습니다. 결제일과 매입취소일이 다르기 때문입니다. 정기 수집한 거래 중 매입이 완료된 건에 한해 기간 조건을 적용했습니다.</p>
+<h5>승인 누락 탐지</h5>
+<p>취소가 승인보다 먼저 들어온 경우에도 이후 상태 변경으로 차감 내역이 사라지지 않도록 상태 판정 조건을 수정했습니다. 승인 누락을 찾는 별도 작업에서는 중간 결과를 반복 조회하지 않고 마지막에 한 번만 가져오도록 바꿨습니다.</p>
+<small>Spark SQL, Delta Lake</small></div></details>
+<details id="matching">
+<summary><strong>매입 데이터 매칭 최적화 실험</strong><em>후보 축소 효과 검증</em></summary>
+<div class="body"><p>매입 내역과 원거래를 연결하는 Spark 배치에서 어느 단계가 실행 시간을 차지하는지 조사했습니다.</p>
+<h5>병목 구간 분석</h5><p>Spark UI와 Delta Lake 실행 지표로 원본 스캔, 매칭 대상 계산, 조인, 최종 적재 시간을 나눠 확인했습니다. 매칭에 쓰일 키가 있는 행만 semi-join으로 먼저 추린 뒤 기존 방식과 비교했습니다.</p>
+<h5>측정 조건</h5><p>같은 버전의 데이터를 사용하고 캐시 영향을 분리해 매칭 후보가 줄어드는 것을 확인했습니다. 운영 배치의 전체 실행 시간과 비용은 이 실험에서 측정하지 않았습니다.</p>
+<small>Databricks, Spark SQL, Delta Lake</small></div></details>
+<details id="cdc">
+<summary><strong>변경 데이터 추출과 적재 모니터링</strong><em>동시 작업의 변경분 분리</em></summary>
+<div class="body">
+<p>거래를 병합한 뒤 변경된 행을 후속 작업에 전달했습니다. 실행 시작 시각부터 변경분을 읽으면 같은 테이블에 다른 작업이 기록한 내역까지 함께 전달될 수 있었습니다.</p>
+<h5>커밋 단위로 변경분 추출</h5>
+<p>작업별로 MERGE에 식별 태그를 붙였습니다. 테이블 이력에서 태그와 연산 종류가 일치하는 커밋을 찾고 Delta CDF에서 해당 버전만 읽었습니다. 자동 최적화 작업이 더 늦게 끝나도 그 버전을 잘못 선택하지 않도록 했습니다.</p>
+<h5>적재 누락과 정상적인 거래 부재 구분</h5>
+<p>거래처와 주소, 통계 테이블을 CDC 대상에 추가했습니다. 일별 점검에서는 수집 대상과 적재 건수를 대조했습니다. 비활성 매장은 성공률 계산에서 제외하고 승인과 입금 내역은 갱신 일정과 휴일을 반영했습니다.</p>
+<h5>알림 기준</h5>
+<p>수집 대상이 처음부터 비어 있는 경우와 대상은 있지만 토픽에 데이터가 들어오지 않는 경우를 별도로 알렸습니다. 같은 원인으로 여신협 알림이 반복되는 문제도 수정했습니다.</p>
+<small>SQL, Delta Change Data Feed, Kafka</small></div></details>
+</div>
+<div class="group" id="collection"><h4>수집 시스템 설계</h4>
+<details id="requests">
+<summary><strong>공통 수집 API 설계</strong><em>누락 기간만 재처리</em></summary>
+<div class="body">
+<p>각 서비스가 SQS에 직접 수집 요청을 넣던 구조에서는 거래가 누락됐을 때 어느 서비스가 보낸 요청인지, 어느 단계에서 처리가 멈췄는지 확인하기 어려웠습니다.</p>
+<h5>요청 접수와 추적</h5>
+<p>공통 API에서 요청을 받고 유형별로 사용할 큐를 결정하도록 설계했습니다. 요청한 서비스와 실제 전달된 큐, 실행 상태를 연결해 재처리 대상부터 찾을 수 있게 했습니다.</p>
+<h5>첫 연동과 재수집</h5>
+<p>매장을 처음 연결할 때는 최근 매출을 먼저 가져오고 이전 거래는 별도 작업으로 채웠습니다. 재수집 API에서는 기존에 저장한 구간을 유지하고 빠진 날짜만 다시 요청하도록 했습니다.</p>
+<h5>진행률 계산 오류 수정</h5>
+<p>여신협 정기 수집 중 같은 날짜를 추가로 조회하면 두 작업의 건수가 합산돼 정기 수집이 일찍 끝났습니다. 날짜와 실행을 기준으로 상태를 분리하고 승인, 매입, 입금별 완료 여부를 Airflow에서 따로 확인하도록 변경했습니다.</p>
+<small>FastAPI, Amazon SQS, PostgreSQL, Airflow</small></div></details>
+<details id="airflow">
+<summary><strong>Airflow 배치 이관</strong><em>작업 설정 누락 자동 검증</em></summary>
+<div class="body"><p>Jenkins와 Databricks에서 실행하던 수집 작업을 Airflow로 옮겼습니다. 서비스마다 따로 구성하던 요청 등록과 완료 확인, 결과 점검을 공통 DAG로 정리했습니다.</p>
+<h5>작업 흐름 표준화</h5><p>홈택스와 카드 매출, 배달앱, 매장 정보 수집에 공통 구조를 적용했습니다. 각 작업에서 대상 데이터를 큐에 넣고 센서로 처리 상태를 확인한 뒤 적재 결과를 점검했습니다.</p>
+<h5>설정 대조</h5><p>수집 요청 유형과 워커, DAG의 대응 관계를 비교했습니다. 이관 과정에서 작업이 빠지거나 설정이 달라지면 코드 리뷰 단계에서 확인할 수 있도록 검증을 자동화했습니다.</p>
+<small>Airflow, Jenkins, Databricks, Python</small></div></details>
+<details id="lifecycle">
+<summary><strong>수집 워커 상태 관리</strong><em>부분 성공과 실패 구분</em></summary>
+<div class="body"><p>인증 실패와 일시적인 통신 오류, 일부 데이터만 저장된 경우를 구분해 후속 작업이 재시도 여부를 판단하도록 만들었습니다.</p>
+<h5>공통 상태 전환 규칙</h5><p>워커마다 다르게 판단하던 수집 시작과 종료 조건을 통합했습니다. 외부 응답을 받았어도 저장에 실패했다면 완료로 처리하지 않도록 저장 결과를 별도로 확인했습니다.</p>
+<h5>단계적 전환</h5><p>기존 판정과 새 판정을 함께 읽어 차이가 나는 경우를 비교했습니다. 일부 워커부터 적용한 뒤 대상 범위를 넓혔습니다. 이 과정에서 Python과 SQLAlchemy 버전을 올리고 의존성을 정리했습니다.</p>
+<small>Python, SQLAlchemy, PostgreSQL</small></div></details>
+<details id="scaling">
+<summary><strong>수집 워커 자동 확장</strong><em>대기 작업량 기준으로 조절</em></summary>
+<div class="body"><p>수집 요청이 몰리는 시간과 한산한 시간에 필요한 서버 수가 달랐습니다. 큐에 남아 있는 일감을 실행 중인 작업 수로 나눠 워커당 대기량을 기준으로 삼았습니다.</p>
+<h5>처리 속도에 맞춘 확장</h5><p>작업 종류에 따라 한 워커가 처리할 수 있는 요청 수를 반영했습니다. 지표가 늦게 도착하거나 비어 있어 워커가 늘어나지 않는 경우를 확인하고 확장 조건을 보완했습니다.</p>
+<h5>작업 중단 대응</h5><p>Fargate Spot을 사용하면서 종료 신호를 받은 워커가 끝내지 못한 작업을 큐에 돌려주도록 했습니다. 기본 처리 용량은 온디맨드로 유지하고 자원 조정 전후에 성공률과 완료 시간을 확인했습니다.</p>
+<small>Amazon SQS, ECS, Fargate Spot</small></div></details>
+</div>
+<div class="group" id="operations"><h4>배포와 운영 자동화</h4>
+<details id="monitoring">
+<summary><strong>수집 이상 탐지 및 복구</strong><em>정상 종료와 실제 적재 구분</em></summary>
+<div class="body"><p>외부 응답 규격이 바뀌어 수집 대상이 사라졌는데도 배치 자체는 정상 종료되는 사례가 있었습니다. 대상 수와 실제 완료 수를 함께 확인하도록 점검 기준을 바꿨습니다.</p>
+<h5>대상 급변 탐지</h5><p>수집 대상이 없는 경우와 전날보다 크게 줄어든 경우를 구분했습니다. 응답 품질을 판단할 때에는 오류 건수와 함께 전체 요청 중 오류가 차지하는 비율을 확인했습니다.</p>
+<h5>정체 작업 처리</h5><p>OpenSearch에서 실행 중이지만 로그가 더 이상 남지 않는 작업을 찾았습니다. 정체된 작업은 실패 상태로 전환하고 대시보드에서 확인할 수 있도록 했습니다. 같은 작업에 대한 반복 알림도 줄였습니다.</p>
+<small>OpenSearch, Airflow, Python</small></div></details>
+<details id="deployment">
+<summary><strong>빌드 및 배포 환경 개선</strong><em>1,500초 → 100초</em></summary>
+<div class="body">
+<p>Python 의존성 설치부터 Docker 이미지 생성까지 걸리는 시간을 줄이고 AWS 환경을 이전하면서 배치와 수집 워커가 정상적으로 동작하는지 검증했습니다.</p>
+<h5>Docker 빌드</h5>
+<p>패키지 설치 도구를 pip에서 uv로 교체하고 빌드 단계와 실행 단계를 분리했습니다. 최종 이미지에는 실행에 필요한 파일만 포함했습니다. 당시 빌드 기록에서 소요 시간이 1,500초에서 100초로 줄었습니다.</p>
+<h5>AWS 환경 이관</h5>
+<p>SRE가 구축한 신규 환경의 Terraform 구성을 확인하고 배치와 센서를 옮겼습니다. 전환 기간에는 기존 환경과 신규 환경을 병행하면서 요청이 어느 큐로 들어가는지와 ECS 워커의 실제 저장 결과를 비교했습니다.</p>
+<h5>배포 후 검증</h5>
+<p>DB 커밋 누락으로 후속 수집이 멈춘 사례를 배포 점검에 반영했습니다. 한 사업장의 요청이 큐에 들어온 시점부터 DB 저장과 다음 수집의 시작까지 확인한 뒤 적용 대상을 넓혔습니다.</p>
+<small>Docker, uv, AWS ECS, Terraform</small></div></details>
+<details id="tooling">
+<summary><strong>팀 공용 개발 도구</strong><em>장애 기록과 코드 검색</em></summary>
+<div class="body">
+<p>장애 원인을 조사할 때 로그와 코드 변경 이력, 장애 보고서를 따로 확인해야 했습니다. 같은 증상이 과거에 발생했을 때의 판단 근거까지 함께 검색할 수 있도록 팀 공용 도구를 개발했습니다.</p>
+<h5>장애 조사</h5>
+<p>오류가 발생한 시점의 로그와 관련 커밋을 운영 문서에 연결했습니다. Claude와 Codex에서 이전에 시도한 해결 방법과 원인이 아니었던 가설을 함께 찾을 수 있도록 정리했습니다.</p>
+<h5>배포 권한과 검증</h5>
+<p>로그 조회와 배포 절차를 플러그인으로 나눴습니다. 작업별로 필요한 권한과 실행을 중단할 조건을 정하고 자동 테스트를 통과해도 배포 전에는 담당자의 승인을 받도록 했습니다.</p>
+<h5>공용 Python 패키지</h5>
+<p>동료들과 서비스마다 따로 관리하던 HTTP 요청과 재시도, 민감정보 마스킹 코드를 패키지로 분리했습니다. 패키지별로 테스트와 버전 관리 절차를 두고 필요한 버전을 설치해 사용하도록 바꿨습니다.</p>
+<small>Python, Claude, Codex, OpenSearch, GitHub Actions</small></div></details>
+</div>
+<div class="group" id="integrations"><h4>외부 서비스 연동 및 세무 처리</h4>
+<details id="tax">
+<summary><strong>전자신고 백엔드</strong><em>연도별 신고 규격 반영</em></summary>
+<div class="body"><p>세무팀 및 동료들과 국세청 신고서의 항목을 전자신고용 데이터로 옮기는 과정에 참여했습니다. 연도에 따라 달라지는 규격과 값의 의미를 확인하고 처리 규칙을 검토했습니다.</p>
+<h5>신고서 데이터 변환</h5><p>신고서 PDF에서 읽은 값과 전자신고 규격의 필드를 대조했습니다. 원문에서 그대로 옮기는 항목과 다른 값으로부터 다시 계산해야 하는 항목을 구분했습니다.</p>
+<h5>검증 기준</h5><p>변환과 재계산을 거쳐 신고 형식으로 내보내는 단계별로 동료들과 로직을 검토했습니다. 의미가 불명확한 값이 그대로 신고 데이터에 들어가지 않도록 검증 기준을 정리했습니다.</p>
+<small>Python, PDF</small></div></details>
+<details id="cards">
+<summary><strong>여신협 매출 수집 전환</strong><em>상태 갱신 약 2시간 → 30초</em></summary>
+<div class="body"><p>승인과 입금 내역의 갱신 여부를 API로 확인하도록 바꾸고 정기 수집과 추가 수집의 진행률을 따로 관리했습니다.</p>
+<h5>상태 갱신 쿼리</h5><p>수집이 끝난 뒤 센서가 한 건씩 보내던 UPDATE를 PostgreSQL에서 일괄 처리하도록 바꿨습니다. 대상 거래일의 파티션만 읽도록 조건을 추가했습니다. 위 시간은 외부 조회를 제외한 DB 갱신 기록입니다.</p>
+<h5>빈 응답 처리</h5><p>승인과 매입, 입금이 모두 비어 있는 경우에는 후속 이벤트 발행을 멈추고 알림을 보냈습니다. 외부 기관 장애와 내부 요청 시간 초과를 나눠 진단하고 재시도 조건을 조정했습니다.</p>
+<small>PostgreSQL, Airflow, Python</small></div></details>
+<details id="hometax">
+<summary><strong>홈택스 수집 시간 단축</strong><em>12시간 초과 → 4시간 이내</em></summary>
+<div class="body">
+<p>홈택스 전체 수집이 12시간을 넘기던 시점의 로그를 분석했습니다. 과부하가 걸리면 실패 응답을 받기까지도 오래 걸려 다음 요청이 지연됐습니다.</p>
+<h5>부하에 따른 자원 조절</h5>
+<p>네트워크 담당자가 프록시 환경을 구축했고 저는 과부하 판단 기준과 확장 한도를 정했습니다. 부하가 높아지면 프록시를 추가하고 정상화되면 회수하도록 구현했습니다. 배포 후 전체 수집 완료 시간이 4시간 이내로 줄었습니다.</p>
+<h5>민원 수집 재시도</h5>
+<p>한 달 치를 한 번에 조회하던 작업을 일주일 단위로 나눴습니다. 일부 기간에 실패해도 저장을 끝낸 구간이 유지되는지, 재시도할 때 실패한 기간만 요청하는지 테스트했습니다.</p>
+<h5>홈택스 개편 대응</h5>
+<p>로그인 절차와 응답 형식이 함께 바뀌어 XML 처리 모듈을 JSON 응답에 맞게 변경했습니다. 사업장 전환 뒤 실제 응답의 사업자번호를 확인하고 세금계산서와 사업자등록증명 수집 결과를 Kafka로 발행했습니다.</p>
+<small>Python, Kafka, XML, JSON</small></div></details>
+<details id="places">
+<summary><strong>매장 검색 순위 및 상세 정보 수집</strong><em>플랫폼별 장애 격리</em></summary>
+<div class="body"><p>네이버와 카카오, 구글의 매장 검색 순위와 상세 정보를 수집했습니다. 매장별 메뉴, 편의 시설, 리뷰, 평점의 응답 형식이 바뀔 때마다 파서를 수정했습니다.</p>
+<h5>워커 분리</h5><p>한 플랫폼의 응답 장애로 다른 플랫폼 수집까지 멈추는 문제가 있었습니다. 영향을 받은 작업을 일시적으로 분리해 나머지 수집을 복구한 뒤 플랫폼별로 워커를 나눴습니다.</p>
+<h5>메모리 사용 개선</h5><p>수집 대상 전체를 한꺼번에 불러오던 과정을 하나의 조인 쿼리로 정리했습니다. 결과를 순차적으로 읽어 큐에 넣도록 바꿔 대량 요청을 등록하는 도중 메모리 부족으로 작업이 종료되는 문제를 해결했습니다.</p>
+<small>Python, SQL, Amazon SQS</small></div></details>
+<details id="delivery">
+<summary><strong>배달앱 매출 및 정산 수집</strong><em>과거 내역 복구</em></summary>
+<div class="body"><p>배달앱의 정산 항목과 응답 형식이 바뀌었을 때 영향을 받은 수집 경로를 분리하고 정상 동작하는 항목부터 복구했습니다.</p>
+<h5>부분 저장</h5><p>매출과 정산 데이터를 단계별로 저장해 일부 조회에 실패해도 이미 받은 결과를 유지했습니다. 수집 모듈을 수정한 뒤 누락된 기간을 다시 조회했습니다.</p>
+<h5>과거 내역 처리</h5><p>과거 내역을 가져오는 워커와 Airflow 작업을 별도로 구성했습니다. 동일한 요청이 반복 등록되지 않도록 처리 상태를 확인하고 작업 진행률과 정체 여부를 점검했습니다.</p>
+<small>Python, Airflow</small></div></details>
+</div>
+</section>
+<section class="company" id="nuvent">
+<div class="heading"><h3>누벤트</h3><span class="date">2021.05 – 2024.04</span></div>
+<p class="role">개발팀 매니저 / 매장 매출 통합 관리 서비스 앳트래커</p>
+<details id="orders" open>
+<summary><strong>배달앱 주문 중계</strong><em>배달앱과 매장 POS 연동</em></summary>
+<div class="body">
+<p>앳트래커에서 매장 매출을 집계하는 데 쓰던 영수증에는 일부 주문 정보가 빠져 있었습니다. 배달앱과 POS에서 직접 데이터를 수집하고 주문을 매장으로 실시간 전달하는 중계 엔진을 개발했습니다.</p>
+<h4>매출 수집과 처리</h4>
+<p>배달의민족과 요기요, 쿠팡이츠 및 POS에서 데이터를 수집했습니다. 외부 POS 수집 업체와 연동하고 플랫폼 화면과 응답 형식이 바뀔 때마다 수집 로직을 수정했습니다.</p>
+<h4>주문 중계 전담  /  2022.02 – 2023.04</h4>
+<p>배달의민족과 요기요의 외부 중계 API를 연동했습니다. 배달앱에서 들어온 주문을 저장하고 매장 POS에 실시간 반영하는 엔진의 설계와 구현, 유지보수를 전담했습니다. 매장에서는 앳트래커 화면에서 두 배달앱의 재고와 주문 접수 여부를 관리할 수 있었습니다.</p>
+<h4>비동기 API</h4>
+<p>데이터 출처가 늘어남에 따라 FastAPI로 요청을 받고 RabbitMQ와 Celery로 처리 작업을 분산했습니다. Redis로 중복을 확인하고 각 수집 결과를 매출 통계에 사용할 수 있는 형식으로 변환했습니다.</p>
+<small>Python, FastAPI, MySQL, RabbitMQ, Celery, Redis</small></div></details>
+<details id="receipts">
+<summary><strong>영수증 분석과 중복 판별</strong><em>통합 테스트 구축</em></summary>
+<div class="body">
+<p>영수증 분석 엔진은 매장에서 출력한 영수증 원문을 읽어 매출 통계에 필요한 주문 정보를 추출했습니다. 분석 규칙을 수정할 때 기존 영수증의 처리 결과까지 달라질 수 있어 변경 전후를 비교하는 작업도 맡았습니다.</p>
+<h4>원문 분석과 중복 판별  /  2021.05 – 2023.08</h4>
+<p>MySQL에 저장된 원문을 정규식으로 나눠 주문 정보를 추출했습니다. 분석 결과 중 서비스에서 사용할 수 있는 데이터를 구분하고 같은 영수증이 반복 집계되지 않도록 중복 판별 로직을 수정했습니다.</p>
+<h4>회귀 테스트</h4>
+<p>기존 로직과 수정한 로직에 같은 영수증을 입력할 수 있는 통합 테스트 환경을 만들었습니다. 추출한 값과 중복 판정 결과를 변경 전후로 대조할 수 있게 했습니다.</p>
+<h4>통계 처리</h4>
+<p>프로시저와 스케줄러로 처리하던 분석 결과를 별도의 데이터 처리 엔진에서 구조화했습니다. 영수증 외에 배달앱과 POS 데이터도 매출 집계에 사용할 수 있도록 처리 범위를 넓혔습니다.</p>
+<small>Python, FastAPI, MySQL, 정규식</small></div></details>
+<details id="azure">
+<summary><strong>클라우드 이관</strong><em>AWS → Azure</em></summary>
+<div class="body">
+<p>앳트래커의 서비스 운영 환경을 AWS에서 Azure로 옮겼습니다. 수집기와 데이터 처리 엔진의 배포, 모니터링, 운영 담당자용 관리 화면을 함께 맡았습니다.</p>
+<h4>서비스 이관과 배포</h4>
+<p>기존 AWS 환경에서 EC2와 RDS, Lambda, S3를 관리했습니다. 이관 후 Azure에서는 가상 머신과 관리형 데이터베이스, Functions를 운영하고 Jenkins를 이용해 배포 절차를 관리했습니다.</p>
+<h4>수집 상태 확인과 운영 지원</h4>
+<p>Grafana 대시보드에서 수집 상태를 확인하고 장애가 발생하면 Slack으로 알림을 받도록 연결했습니다. 운영 담당자가 서비스 상태를 직접 확인할 수 있는 관리 화면은 Retool로 개발했습니다.</p>
+<small>AWS, Azure, Jenkins, Grafana, Slack, Retool</small></div></details>
+</section>
+<section class="company" id="conceptors">
+<div class="heading"><h3>컨셉터스</h3><span class="date">2018.05 – 2021.01</span></div>
+<p class="role">마케팅 분석 서비스 빅버드</p>
+<details id="bigbird" open>
+<summary><strong>마케팅 데이터 수집</strong><em>게시물 및 태그 분석</em></summary>
+<div class="body">
+<p>마케팅 분석 서비스 빅버드에서 카페와 블로그, 소셜 미디어, 커뮤니티 게시물을 수집했습니다. 채널마다 다른 본문과 태그를 분석해 키워드가 얼마나 자주 언급되고 어떤 반응과 함께 등장하는지 집계했습니다.</p>
+<h4>플랫폼별 수집기</h4>
+<p>네이버 카페와 블로그, 다음 카페, 인스타그램, 트위터, 페이스북, 카카오스토리, 뽐뿌, 디시인사이드, 82쿡을 담당했습니다. Requests로 페이지를 가져와 BeautifulSoup으로 본문을 추출하고 브라우저 동작이 필요한 곳에는 Selenium을 사용했습니다.</p>
+<h4>게시물 전처리</h4>
+<p>수집한 텍스트에서 분석에 필요 없는 내용을 제거했습니다. 게시물별로 키워드 언급 횟수를 집계하고 긍정 표현과 부정 표현을 구분해 인플루언서 분석에 사용할 데이터로 가공했습니다.</p>
+<h4>수집 운영 환경</h4>
+<p>사내 리눅스 서버를 구축하고 수집과 처리 작업을 관리하는 Qt 프로그램을 개발했습니다. MySQL 테이블을 설계하고 데이터 접근 코드는 SQLAlchemy ORM으로 전환했습니다.</p>
+<small>Python, Requests, BeautifulSoup, Selenium, Qt, MySQL, SQLAlchemy</small></div></details>
+<details id="keywords">
+<summary><strong>키워드 발굴과 팔로워 검증</strong><em>검색어 일괄 관리</em></summary>
+<div class="body">
+<p>빅버드 운영자가 분석할 키워드를 선정하는 도구와 인플루언서 평가에 필요한 팔로워 검증 프로그램을 개발했습니다.</p>
+<h4>연관검색어 탐색  /  2020.09 – 2020.11</h4>
+<p>기준 검색어에서 나온 연관검색어를 한 번 더 검색했습니다. 각 결과가 어느 플랫폼의 어떤 단어에서 파생됐는지 단계별로 확인할 수 있도록 검색어 간 관계를 저장했습니다.</p>
+<h4>키워드 관리</h4>
+<p>PyQt 관리 프로그램과 크롤러를 소켓으로 연결했습니다. 운영자가 검색어를 카테고리별로 분류하고 엑셀 파일로 한 번에 등록하거나 내려받을 수 있도록 pandas와 XlsxWriter를 사용했습니다.</p>
+<h4>팔로워 검증  /  2019.04 – 2019.05</h4>
+<p>인스타그램 계정별 팔로워 관계를 MySQL에 저장하고 팔로워 정보를 비동기로 검증했습니다. Papago API로 사용 언어를 판별하고 전처리한 결과를 서비스의 인플루언서 점수에 반영했습니다.</p>
+<small>Python, PyQt, pandas, XlsxWriter, MySQL, Papago API</small></div></details>
+</section>
+<section id="education">
+<div class="chapter"><h2>학력</h2></div>
+<div class="heading edu"><strong>한신대학교</strong><span class="date">2012.02 – 2018.02</span></div>
+<p class="role">컴퓨터공학부 컴퓨터공학전공 졸업</p></section>
+</article></main>
+<footer><span>박지훈 / Ralph Park</span><a href="#top">맨 위로 ↑</a></footer>
+<script>
+const projects = [...document.querySelectorAll('details')];
+const expand = document.querySelector('#expand');
+const expanded = () => projects.every(item => item.open);
+function label() { expand.textContent = expanded() ? '모두 접기' : '모두 펼치기'; }
+expand.hidden = false;
+expand.onclick = () => {
+  const next = !expanded();
+  projects.forEach(project => project.open = next);
+  label();
+};
+projects.forEach(project => project.addEventListener('toggle', label));
+function showTarget() {
+  const target = document.getElementById(location.hash.slice(1));
+  if (target && target.tagName === 'DETAILS') {
+    target.open = true;
+    target.scrollIntoView();
+  }
+}
+addEventListener('hashchange', showTarget);
+showTarget();
+const links = [...document.querySelectorAll('aside nav a')];
+const sections = links.map(link => document.querySelector(link.hash));
+function highlight() {
+  const bottom = innerHeight + scrollY >= document.documentElement.scrollHeight - 3;
+  let current = 0;
+  sections.forEach((section, i) => {
+    if (bottom || section.getBoundingClientRect().top <= 120) current = i;
+  });
+  links.forEach((link,i) => {
+    if (i === current) link.setAttribute('aria-current','location');
+    else link.removeAttribute('aria-current');
+  });
+}
+addEventListener('scroll',highlight,{passive:true});
+addEventListener('resize',highlight);
+document.addEventListener('toggle',highlight,true);
+highlight();
+let previous;
+addEventListener('beforeprint',()=>{previous=projects.map(p=>p.open);projects.forEach(p=>p.open=true)});
+addEventListener('afterprint',()=>{if(previous)projects.forEach((p,i)=>p.open=previous[i])});
+</script></body></html>
