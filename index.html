@@ -12,8 +12,9 @@
 <div class="links"><a class="download" href="./resume.pdf" download="박지훈_이력서.pdf">요약 이력서 PDF 다운로드<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 2v13m-5-5 5 5 5-5M4 16v5h16v-5"/></svg></a></div>
 <nav aria-label="경력 바로가기"><a href="#kcd">한국신용데이터</a><a href="#nuvent">누벤트</a><a href="#conceptors">컨셉터스</a><a href="#education">학력</a></nav>
 </aside><article>
-<p class="intro">한국신용데이터에서 카드 결제와 취소 내역을 매장 장부에 반영하는 데이터 파이프라인을 개발합니다.</p><p>Python으로 외부 데이터를 수집하고 Spark로 거래 내역을 처리합니다. 누벤트에서는 배달앱 주문을 매장 POS로 전달하는 중계 엔진을 설계하고 운영했습니다.</p>
-<div class="tools"><b>주요 기술</b><span>Python, SQL, PySpark, Delta Lake, Airflow, FastAPI, PostgreSQL, Kafka</span></div>
+<p class="intro">한국신용데이터에서 카드 결제와 취소 내역을 매장 장부에 반영하는 데이터 파이프라인을 설계하고 운영합니다.</p>
+<p>배치가 정상 종료됐는데도 수집 대상이 비어 있던 적이 있습니다. 수집 대상과 실제 적재 건수를 함께 확인하도록 바꾸고 누락된 날짜만 다시 처리할 수 있는 공통 API를 만들었습니다.</p>
+<div class="tools"><b>기술 강점</b><span>Python과 Airflow로 수집부터 적재까지 단계별로 점검합니다.<br>PySpark로 거래를 대조하고 Delta Lake에서 작업별 변경분만 읽습니다.</span></div>
 <div class="chapter"><h2>경력</h2><button hidden id="expand" type="button">모두 펼치기</button></div>
 <section class="company" id="kcd">
 <div class="heading"><h3>한국신용데이터</h3><span class="date">2024.08 – 현재</span></div>
@@ -21,7 +22,7 @@
 <nav class="jump" aria-label="한국신용데이터 프로젝트 분류"><a href="#pipelines">데이터 엔지니어링</a><a href="#collection">수집 시스템 설계</a><a href="#operations">배포와 운영 자동화</a><a href="#integrations">외부 서비스 연동 및 세무 처리</a></nav>
 <div class="group" id="pipelines"><h4>데이터 엔지니어링</h4>
 <details id="sales" open>
-<summary><strong>실시간 카드 매출 처리</strong><em>7~12분 → 5~6분</em></summary>
+<summary><strong>실시간 매출과 과거 거래 분리</strong><em>7~12분 → 5~6분</em></summary>
 <div class="body">
 <p>매장 POS를 재연동하면 누락된 과거 거래가 새 주문과 함께 들어왔습니다. 실시간 매출을 한 번 갱신할 때마다 과거 거래일의 파티션까지 열리면서 Delta Lake의 MERGE 시간이 길어졌습니다.</p>
 <h5>적재 경로 분리</h5>
@@ -32,7 +33,7 @@
 <p>변경 후 전체 361초가 걸린 작업에서 MERGE는 약 40초를 차지했습니다. 이 구간에서 줄일 수 있는 시간과 추가 비용을 비교해 Photon 도입은 보류했습니다.</p>
 <small>Databricks, PySpark, Delta Lake</small></div></details>
 <details id="cancellations">
-<summary><strong>승인취소 조회와 매출 검증</strong><em>원거래 매칭 건수 유지</em></summary>
+<summary><strong>승인 취소 조회와 매출 검증</strong><em>원거래 매칭 건수 유지</em></summary>
 <div class="body">
 <p>승인취소 내역을 장부에 반영하려면 취소된 결제가 어느 원거래에 해당하는지 찾아야 합니다. 이때 취소 요청과 관련 없는 거래까지 읽고 있었습니다.</p>
 <h5>원거래 조회 범위 축소</h5>
@@ -93,13 +94,13 @@
 </div>
 <div class="group" id="operations"><h4>배포와 운영 자동화</h4>
 <details id="monitoring">
-<summary><strong>수집 이상 탐지 및 복구</strong><em>정상 종료와 실제 적재 구분</em></summary>
+<summary><strong>정상 종료된 배치에서 누락 찾기</strong><em>수집 대상과 적재 건수 대조</em></summary>
 <div class="body"><p>외부 응답 규격이 바뀌어 수집 대상이 사라졌는데도 배치 자체는 정상 종료되는 사례가 있었습니다. 대상 수와 실제 완료 수를 함께 확인하도록 점검 기준을 바꿨습니다.</p>
 <h5>대상 급변 탐지</h5><p>수집 대상이 없는 경우와 전날보다 크게 줄어든 경우를 구분했습니다. 응답 품질을 판단할 때에는 오류 건수와 함께 전체 요청 중 오류가 차지하는 비율을 확인했습니다.</p>
 <h5>정체 작업 처리</h5><p>OpenSearch에서 실행 중이지만 로그가 더 이상 남지 않는 작업을 찾았습니다. 정체된 작업은 실패 상태로 전환하고 대시보드에서 확인할 수 있도록 했습니다. 같은 작업에 대한 반복 알림도 줄였습니다.</p>
 <small>OpenSearch, Airflow, Python</small></div></details>
 <details id="deployment">
-<summary><strong>빌드 및 배포 환경 개선</strong><em>1,500초 → 100초</em></summary>
+<summary><strong>Docker 이미지 빌드 시간 단축</strong><em>1,500초 → 100초</em></summary>
 <div class="body">
 <p>Python 의존성 설치부터 Docker 이미지 생성까지 걸리는 시간을 줄이고 AWS 환경을 이전하면서 배치와 수집 워커가 정상적으로 동작하는지 검증했습니다.</p>
 <h5>Docker 빌드</h5>
@@ -160,7 +161,7 @@
 </div>
 </section>
 <section class="company" id="nuvent">
-<div class="heading"><h3>누벤트</h3><span class="date">2021.05 – 2024.04</span></div>
+<div class="heading"><h3>누벤트</h3><span class="date">2021.05 – 2024.03</span></div>
 <p class="role">개발팀 매니저 / 매장 매출 통합 관리 서비스 앳트래커</p>
 <details id="orders" open>
 <summary><strong>배달앱 주문 중계</strong><em>배달앱과 매장 POS 연동</em></summary>
@@ -222,7 +223,7 @@
 </section>
 <section id="education">
 <div class="chapter"><h2>학력</h2></div>
-<div class="heading edu"><strong>한신대학교</strong><span class="date">2012.02 – 2018.02</span></div>
+<div class="heading edu"><strong>한신대학교</strong><span class="date">2012.03 – 2018.02</span></div>
 <p class="role">컴퓨터공학부 컴퓨터공학전공 졸업</p></section>
 </article></main>
 <footer><span>박지훈 / Ralph Park</span><a href="#top">맨 위로 ↑</a></footer>
